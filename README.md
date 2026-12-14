@@ -7,6 +7,63 @@ Simple operating system built in Rust with the following resources:
 # Dev Log
 A Collection of notes and changes made throughout this project.
 
+## 12/14/26:
+Took a long break from this project but coming back now. Just working at the end of the night on a sess. Just catching up on how things work.
+
+Dependency
+```
+cargo install bootimage
+```
+
+To Build:
+```
+cargo bootimage
+```
+
+To Run:
+```
+qemu-system-x86_64 -drive format=raw,file=target/x86_64-rust_os/debug/bootimage-rust_os.bin
+```
+
+### VGA Text Mode
+To get text rendering to the screen we need to use the VGA Text mode.
+
+Each screen character is represented by two bytes aligned as a **16-bit** word accessible by the CPU in a single operation.
+
+A character is broken down into the following memory layout:
+- The first byte is used to set the *attribute*
+- The second byte is used to set the *character*
+
+The attribute is broken down into:
+- first byte = blink
+- second - fourth = background color
+- fifth to eight = Foreground color
+
+The VGA text buffer is located at physical memory address **0xB8000*. 
+
+```rust
+static HELLO: &[u8] = b"Hello World!";
+
+#[unsafe(no_mangle)]
+pub extern "C" fn _start() -> ! {
+    let vga_buffer = 0xb8000 as *mut u8;
+
+    for (i, &byte) in HELLO.iter().enumerate() {
+        unsafe {
+            *vga_buffer.offset(i as isize * 2) = byte;
+            *vga_buffer.offset(i as isize * 2 + 1) = 0b10001110;
+        }
+    }
+
+    loop {}
+}
+```
+
+**Going to write my VGA buffer.**
+The goal for this part is to have a safe 80x25 grid to write text on.   
+When it overlaps we will overwrite from the beginning.   
+After we get access to RAM we can then improve the functionality of our text.  
+
 ## 11/16/26:
 Followed: [A Freestanding Rust Binary](https://os.phil-opp.com/freestanding-rust-binary/)
 1. Removed std 
