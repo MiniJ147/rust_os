@@ -64,6 +64,10 @@ The goal for this part is to have a safe 80x25 grid to write text on.
 When it overlaps we will overwrite from the beginning.   
 After we get access to RAM we can then improve the functionality of our text.  
 
+Ok so we have a good point for the VGA buffer. We have the println! macro working. 
+Involved some funny marco stuff that I'm not entire confident in. But we will learn more as we go.
+
+
 ## 11/16/26:
 Followed: [A Freestanding Rust Binary](https://os.phil-opp.com/freestanding-rust-binary/)
 1. Removed std 

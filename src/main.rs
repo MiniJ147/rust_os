@@ -4,16 +4,13 @@
 mod vga;
 use core::panic::PanicInfo;
 
-use crate::vga::Buffer;
-
-static HELLO: &[u8] = b"Hello World!\n";
-
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
-    let mut vga_buf = Buffer::new();
-
-    vga_buf.write("Hello\nHello2!");
-    vga_buf.refresh();
+    println!("Hello world!");
+    println!(
+        "Println! macro is working within the KERNEL! {}",
+        "LETS GO!"
+    );
     loop {}
 }
 
