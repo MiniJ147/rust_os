@@ -39,14 +39,6 @@ pub struct Buffer {
 }
 
 impl Buffer {
-    pub fn new() -> Self {
-        Buffer {
-            pointer: 0,
-            text_buf: [0; BUF_SIZE],
-            attr_buf: [0; BUF_SIZE],
-        }
-    }
-
     fn addr(&self) -> *mut u8 {
         VGA_ADDR as *mut u8
     }
@@ -57,6 +49,7 @@ impl Buffer {
     }
 
     pub fn write(&mut self, _str: &str) {
+        // TODO: add protection against invalid character bytes.
         for chr in _str.chars() {
             if chr == '\n' {
                 self.pointer = self.ptr_new_line();
@@ -87,14 +80,6 @@ impl fmt::Write for Buffer {
     }
 }
 
-lazy_static::lazy_static! {
-    pub static ref BUFFER: Mutex<Buffer> = Mutex::new(Buffer {
-        pointer: 0,
-        text_buf: [0; BUF_SIZE],
-        attr_buf: [0; BUF_SIZE],
-    });
-}
-
 #[macro_export]
 macro_rules! print {
     ($($arg:tt)*) => ($crate::vga::_print(format_args!($($arg)*)));
@@ -110,4 +95,12 @@ macro_rules! println {
 pub fn _print(args: fmt::Arguments) {
     use core::fmt::Write;
     BUFFER.lock().write_fmt(args).unwrap();
+}
+
+lazy_static::lazy_static! {
+    pub static ref BUFFER: Mutex<Buffer> = Mutex::new(Buffer {
+        pointer: 0,
+        text_buf: [0; BUF_SIZE],
+        attr_buf: [0; BUF_SIZE],
+    });
 }

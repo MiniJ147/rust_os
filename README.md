@@ -7,6 +7,55 @@ Simple operating system built in Rust with the following resources:
 # Dev Log
 A Collection of notes and changes made throughout this project.
 
+## 12/15/26:
+Continuing Interrupts...
+
+### Interrupts (Again)
+An exception signals that something is wrong with the current instruction. (Divide by Zero)
+
+When an exception occurs, the CPU interrupts its current work and immediately calls a specific exception handler function. 
+
+In order to catch and handle exceptions we have to set up a **Interrupt Descriptor Table (IDT)**. 
+In this table we specify a handler function for each CPU exception. The hardware uses this table directly, so we need to follow a predefined format.
+
+
+Each Entry should have the following 16-byte structure:
+```rust
+struct Entry {
+    func_ptr_lower: u16,
+    GDT_selector: u16,
+    opts: u16,
+    func_ptr_middle: u16,
+    func_ptr_upper: u32
+    reserved: u32
+}
+```
+
+The options field has the following format:
+```
+Bits
+0-2     Interrupt Stack Table
+3-7     Reserved
+8       Interrupt/Trap Gate
+9-11    Must be one
+12      Must be zero
+13-14   Descriptor Privilege Level (DPL)
+15      Present
+```
+
+Each exception has a predefined IDT index. Because of this the hardware can automatically load the corresponding IDT entry for each exception. The **Exception Table** shows the IDT indexes of all exceptions.
+
+When an exception occurs the CPU does the following:
+1. Reads entry from IDT
+2. Push registers on stack
+3. Disable interrupts if entry is interrupt gate
+4. Load GDT selector into CS segment
+5. Jump to specified handler function
+
+Once the IDT is created and the functions are laid out. You need to tell the CPU to load the current IDT. This is accomplished through a special register to store the IDTs ptr and length. known as the `lidt` instruction.
+
+
+
 ## 12/14/26:
 Took a long break from this project but coming back now. Just working at the end of the night on a sess. Just catching up on how things work.
 
@@ -67,6 +116,56 @@ After we get access to RAM we can then improve the functionality of our text.
 Ok so we have a good point for the VGA buffer. We have the println! macro working. 
 Involved some funny marco stuff that I'm not entire confident in. But we will learn more as we go.
 
+### Interrupts
+[wiki.osdev.org/x86_interrupts](https://wiki.osdev.org/X86_Interrupts)  
+**Interrupts** are signals from a device, such as a keyboard or a hard drive, to the CPU, telling it to immediately stop whatever it is currently doing and do something else.
+For example, a keyboard controller can send an interrupt when a character key was pressed. Then the OS can display the character on screen immediately, even if the CPU was doing something completely unrelated before.
+
+When a specific interrupt arises, the CPU looks up an entry for that specific interrupt from a table provided by the OS. This table is called the **Interrupt Descriptor Table (IDT)** and can have up to 256 entries (size can vary depending on CPU architecture).
+
+This code that is run response to the interrupt is known as a **interrupt service routine (ISR)** or an **interrupt handler**.
+
+#### Types of Interrupts
+**Exceptions:** generated internally by the CPU and used to alert the running kernel of an event or situation which requires its attention.  
+
+**Interrupt Request (IRQ) or Hardware Interrupt:** generated externally by the chip set, and it is signaled by latching onto the #INTR pin or equivalent signal of the CPU in question.
+
+**Software Interrupt:** is an interrupt signaled by software running on a CPU to indicate that it needs the kernel's attention. These types of interrupts are generally used for **System Calls**. The instruction which is used to initiate a software interrupt is the "INT" instruction. An x86 CPU can use any of the 256 available interrupt vectors for software interrupts, kernels general choose one.
+
+#### What do I need to do?
+- Make space for the interrupt descriptor table
+- Tell the CPU where that space is 
+- Tell the PIC that ou no longer want to use the BIOS defaults
+- Write a couple of ISR handlers 
+- Put the addresses of the ISR handlers in the appropriate descriptors 
+- Enable all supported interrupts in the IRQ mask (of the PIC)
+
+
+### Global Descriptor Table (GDT)
+[wiki.osdev.org/GDT_Tutorial](https://wiki.osdev.org/GDT_Tutorial)  
+Each descriptor stores information about a single object (e.g. service routine, a task, a chunk of code or data) the CPU might need at some time. We have three types of this table:
+1. Global Descriptor Table
+2. Local Descriptor Table
+3. Interrupt Descriptor Table
+
+Each table is defined using their size and **linear address** to the CPU.
+
+**Segmentation**  
+Segmentation is the first memory protection scheme that was supported by the x86 architecture.
+It involves splitting the real memory into dependent, discriminated segments or sections, each for a different purpose like code, data stack and so on.
+
+Segmentation as a technique for memory protection is considered obsolete. However it is needed to transition between long mode and compatibility mode.
+
+**Segment Register**  
+A register of your CPU that refers to a segment for a particular (CS,DS,SS,ES) purpose or for general use (FS,GS).
+
+**Segment Selector**
+A reference to a descriptor which you can load into a segment register - the selector is an offset into a descriptor table pointing to one of its entries.
+
+**Segment Descriptor**
+An entry in a descriptor table. These are binary data structure that tells the CPU the attributes of a given segment.
+
+What I am taking away from this is that the GDT uses segmentation to layout its memory. Our CPU holds a segment register which tells 
 
 ## 11/16/26:
 Followed: [A Freestanding Rust Binary](https://os.phil-opp.com/freestanding-rust-binary/)
