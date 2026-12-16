@@ -1,8 +1,11 @@
 use x86_64::instructions::segmentation;
 use x86_64::registers::segmentation::Segment;
 use x86_64::structures::gdt::SegmentSelector;
+use x86_64::structures::idt::InterruptStackFrame;
 
-type HandlerFunc = extern "C" fn() -> !;
+pub type HandlerFunc = extern "x86-interrupt" fn(InterruptStackFrame);
+pub type HandlerFuncWithErrCode =
+    extern "x86-interrupt" fn(InterruptStackFrame, error_code: u64) -> ();
 
 use lazy_static;
 
@@ -58,8 +61,6 @@ pub struct Idt {
     entries: [IdtEntry; 16],
 }
 
-// #repr(C, packed) attribute ensures that the compiler keeps the field ordering (NO padding)
-// x86_64 structures implement ugly bitmask math to set options and gdt_selector
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
 pub struct IdtEntry {
@@ -72,14 +73,13 @@ pub struct IdtEntry {
 }
 
 impl IdtEntry {
-    fn new(gdt_selector: SegmentSelector, handler: HandlerFunc) -> Self {
-        let ptr = handler as u64;
+    fn from_addr(gdt_selector: SegmentSelector, handler_ptr: u64) -> Self {
         IdtEntry {
             gdt_selector: gdt_selector,
             opts: EntryOptions::new(),
-            func_ptr_low: ptr as u16,
-            func_ptr_mid: (ptr >> 16) as u16,
-            func_ptr_high: (ptr >> 32) as u32,
+            func_ptr_low: handler_ptr as u16,
+            func_ptr_mid: (handler_ptr >> 16) as u16,
+            func_ptr_high: (handler_ptr >> 32) as u32,
             reserved: 0,
         }
     }
@@ -121,8 +121,21 @@ impl Idt {
     }
 
     pub fn set_handler(&mut self, entry: u8, handler: HandlerFunc) -> &mut EntryOptions {
-        self.entries[entry as usize] = IdtEntry::new(segmentation::CS::get_reg(), handler);
-        return &mut self.entries[entry as usize].opts;
+        self.set_raw_handler(entry, handler as u64)
+    }
+
+    pub fn set_handler_with_err_code(
+        &mut self,
+        entry: u8,
+        handler: HandlerFuncWithErrCode,
+    ) -> &mut EntryOptions {
+        self.set_raw_handler(entry, handler as u64)
+    }
+
+    fn set_raw_handler(&mut self, entry: u8, handler_ptr: u64) -> &mut EntryOptions {
+        self.entries[entry as usize] =
+            IdtEntry::from_addr(segmentation::CS::get_reg(), handler_ptr);
+        &mut self.entries[entry as usize].opts
     }
 }
 
@@ -132,8 +145,19 @@ pub fn init() {
 
 use crate::println;
 
-extern "C" fn divide_by_zero_handler() -> ! {
-    println!("EXCEPTION: DIVIDE BY ZERO");
+/// divide by zero exception handler X/0
+extern "x86-interrupt" fn divide_by_zero_handler(stack_frame: InterruptStackFrame) {
+    println!("EXCEPTION: DIVIDE BY ZERO\n{:#?}", stack_frame);
+    loop {}
+}
+
+extern "x86-interrupt" fn breakpoint_handler(stack_frame: InterruptStackFrame) {
+    println!("EXCEPTION: BREAK POINT\n{:#?}", stack_frame);
+}
+
+/// double fault handler, occurs when interrupt occurs while trying to handle the original one (2 interrupts in one).
+extern "x86-interrupt" fn double_fault_handler(stack_frame: InterruptStackFrame, _error_code: u64) {
+    println!("EXCEPTION: DOUBLE FAULT\n{:#?}", stack_frame);
     loop {}
 }
 
@@ -142,6 +166,8 @@ lazy_static::lazy_static! {
         let mut idt = Idt::new();
 
         idt.set_handler(0, divide_by_zero_handler);
+        idt.set_handler(3, breakpoint_handler);
+        idt.set_handler_with_err_code(8, double_fault_handler);
 
         idt
     };

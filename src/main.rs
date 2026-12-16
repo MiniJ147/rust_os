@@ -1,5 +1,6 @@
 #![no_std]
 #![no_main]
+#![feature(abi_x86_interrupt)]
 
 mod interrupts;
 mod vga;
@@ -29,9 +30,15 @@ pub extern "C" fn _start() -> ! {
         "LETS GO!"
     );
 
-    trigger_divide_by_zero();
+    println!("Before breakpoint...");
+    unsafe {
+        core::arch::asm!("int3");
+    }
+    println!("It did not crash! Resumed execution.");
 
-    println!("After divide by zero");
+    // trigger_divide_by_zero();
+
+    // println!("After divide by zero");
     loop {}
 }
 
